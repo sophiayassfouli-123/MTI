@@ -45,6 +45,13 @@ class YoloDetector:
                 self.class_map[idx] = LUGGAGE
         self.names = names
         self.min_conf = min(cfg.conf_person, cfg.conf_luggage)
+        # Un modèle fine-tuné sur un jeu « bagages seuls » (ex. LuggageDataset v6i)
+        # ne connaît pas la classe person : on lui adjoint le modèle COCO pour les personnes.
+        self.person_model = None
+        if PERSON not in self.class_map.values() and str(weights) != str(cfg.fallback_weights):
+            self.person_model = YOLO(str(cfg.fallback_weights))
+            self.person_ids = [i for i, n in self.person_model.names.items() if n.lower() in person_set]
+            print(f"[detector] {weights} sans classe person -> personnes détectées par {cfg.fallback_weights}")
         print(f"[detector] YOLO chargé ({weights}) — classes utilisées : "
               f"{[names[i] for i in self.class_map]}")
 
@@ -59,11 +66,9 @@ class YoloDetector:
             verbose=False,
         )[0]
         dets: list[Detection] = []
-        if res.boxes is None:
-            return dets
-        boxes = res.boxes.xyxy.cpu().numpy()
-        confs = res.boxes.conf.cpu().numpy()
-        clss = res.boxes.cls.cpu().numpy().astype(int)
+        boxes = res.boxes.xyxy.cpu().numpy() if res.boxes is not None else []
+        confs = res.boxes.conf.cpu().numpy() if res.boxes is not None else []
+        clss = res.boxes.cls.cpu().numpy().astype(int) if res.boxes is not None else []
         for box, conf, cls in zip(boxes, confs, clss):
             cat = self.class_map.get(int(cls))
             if cat is None:
@@ -72,6 +77,13 @@ class YoloDetector:
             if conf < thr:
                 continue
             dets.append(Detection(box.astype(np.float32), float(conf), cat, self.names[int(cls)]))
+        if self.person_model is not None:
+            pres = self.person_model.predict(frame, conf=self.cfg.conf_person, iou=self.cfg.iou,
+                                             imgsz=self.cfg.imgsz, classes=self.person_ids,
+                                             device=self.cfg.device or None, verbose=False)[0]
+            if pres.boxes is not None:
+                for box, conf in zip(pres.boxes.xyxy.cpu().numpy(), pres.boxes.conf.cpu().numpy()):
+                    dets.append(Detection(box.astype(np.float32), float(conf), PERSON, "person"))
         return dets
 
 

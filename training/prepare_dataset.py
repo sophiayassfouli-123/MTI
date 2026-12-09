@@ -55,7 +55,7 @@ def main():
     for src in map(Path, args.sources):
         names = source_names(src)
         remap = {i: TARGET.index(ALIASES[n.lower()]) for i, n in enumerate(names) if n.lower() in ALIASES}
-        print(f"{src.name}: {names} → {[TARGET[v] for v in remap.values()]}")
+        print(f"{src.name}: {names} -> {[TARGET[v] for v in remap.values()]}")
         for img in src.rglob("*"):
             if img.suffix.lower() not in IMG_EXT:
                 continue
@@ -83,6 +83,28 @@ def main():
             (out / "labels" / sp / f"{key}.txt").write_text("\n".join(lines))
             n_img += 1
     print(f"{n_img} images — instances : {counts}")
+    write_data_yaml(out, counts)
+
+
+def write_data_yaml(out: Path, counts: dict[str, int]) -> None:
+    """Écrit out/data.yaml (chemin absolu) avec les seules classes présentes.
+
+    Une classe sans aucune instance (ex. person dans LuggageDataset v6i) est
+    retirée et les identifiants sont renumérotés : le modèle n'apprend pas à
+    « ne jamais voir » de personnes, et le pipeline sait alors adjoindre le
+    modèle COCO pour les détecter.
+    """
+    present = [c for c in TARGET if counts[c] > 0]
+    new_id = {TARGET.index(c): i for i, c in enumerate(present)}
+    if len(present) < len(TARGET):
+        for lbl in out.glob("labels/*/*.txt"):
+            rows = [line.split() for line in lbl.read_text().splitlines() if line.strip()]
+            lbl.write_text("\n".join(" ".join([str(new_id[int(r[0])])] + r[1:]) for r in rows))
+    splits = {sp: f"images/{sp}" for sp in ("train", "val", "test") if (out / "images" / sp).exists()}
+    splits.setdefault("val", splits.get("test", "images/train"))  # Ultralytics exige un val
+    data = {"path": str(out.resolve()), **splits, "names": dict(enumerate(present))}
+    (out / "data.yaml").write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    print(f"{out / 'data.yaml'} : classes {present}")
 
 
 if __name__ == "__main__":
