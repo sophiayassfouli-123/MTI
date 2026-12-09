@@ -30,7 +30,7 @@ class YoloDetector:
 
         weights = Path(cfg.weights)
         if not weights.exists():
-            print(f"[detector] {weights} introuvable → repli sur {cfg.fallback_weights} (COCO)")
+            print(f"[detector] {weights} introuvable -> repli sur {cfg.fallback_weights} (COCO)")
             weights = cfg.fallback_weights
         self.model = YOLO(str(weights))
         self.cfg = cfg

@@ -155,7 +155,7 @@ class MultiClassTracker:
                 self.backend = "deepsort"
                 return
             except Exception as exc:  # ImportError ou poids d'embedder manquants
-                print(f"[tracker] DeepSORT indisponible ({exc}) → tracker simple")
+                print(f"[tracker] DeepSORT indisponible ({exc}) -> tracker simple")
         self.persons = SimpleTracker(cfg.max_age, cfg.n_init, 0)
         self.luggage = SimpleTracker(cfg.max_age, cfg.n_init, 10000)
         self.backend = "simple"

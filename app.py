@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import sys
 import tempfile
@@ -15,6 +16,11 @@ import cv2
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
+for _s in (sys.stdout, sys.stderr):  # console Windows cp1252
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 sys.path.insert(0, str(ROOT))
 
 from src.config import load_config  # noqa: E402
@@ -47,7 +53,8 @@ st.caption("Dual-MOG2 · YOLOv8 · DeepSORT — ENSA Kénitra, Projet Multimédi
 cfg = load_config(ROOT / "config.yaml")
 with st.sidebar:
     st.header("📹 Source")
-    videos = sorted(p for p in (ROOT / "data").rglob("*") if p.suffix.lower() in (".mp4", ".avi", ".mov", ".mkv"))
+    videos = sorted((p for p in (ROOT / "data").rglob("*") if p.suffix.lower() in (".mp4", ".avi", ".mov", ".mkv")),
+                    key=lambda p: (not p.with_suffix(".json").exists(), str(p)))  # démo annotée en premier
     mode = st.radio("Type", ["Vidéo du projet", "Téléverser", "Webcam"], horizontal=True)
     source = None
     if mode == "Vidéo du projet":
@@ -66,8 +73,14 @@ with st.sidebar:
         source = str(st.number_input("Index webcam", 0, 10, 0))
 
     has_gt = source is not None and Path(source).with_suffix(".json").exists()
-    det_opts = ["yolo", "mock"] if has_gt else ["yolo"]
-    detector = st.selectbox("Détecteur", det_opts,
+    yolo_ok = importlib.util.find_spec("ultralytics") is not None
+    det_opts = (["yolo"] if yolo_ok else []) + (["mock"] if has_gt else [])
+    if not det_opts:
+        st.error("YOLOv8 n'est pas installé (`pip install ultralytics`) : seule la vidéo "
+                 "de démo est analysable, avec le détecteur *mock*.")
+    elif not yolo_ok:
+        st.info("YOLOv8 non installé : détecteur *mock* utilisé (vérité terrain de la démo).")
+    detector = st.selectbox("Détecteur", det_opts or ["yolo"],
                             help="mock = vérité terrain de la vidéo synthétique (sans GPU)")
     tracker = st.selectbox("Tracker", ["deepsort", "simple"])
 
@@ -84,7 +97,7 @@ with st.sidebar:
     show_mog = st.toggle("Afficher les masques Dual-MOG2", value=False)
     use_homo = st.toggle("Utiliser l'homographie de la vidéo (si fournie)", value=True)
     speed = st.select_slider("Vitesse de lecture", ["temps réel", "max"], value="max")
-    run = st.button("▶ Lancer l'analyse", type="primary", use_container_width=True, disabled=source is None)
+    run = st.button("▶ Lancer l'analyse", type="primary", width="stretch", disabled=source is None)
 
 # ---------------------------------------------------------------- mise en page
 col_video, col_side = st.columns([3, 1.25])
@@ -156,10 +169,10 @@ if run and source is not None:
             if idx % stride == 0:
                 t = (time.time() - t0) if live else idx / fps
                 res = pipe.process(frame, idx, t)
-                frame_slot.image(cv2.cvtColor(res.annotated, cv2.COLOR_BGR2RGB), use_container_width=True)
+                frame_slot.image(cv2.cvtColor(res.annotated, cv2.COLOR_BGR2RGB), width="stretch")
                 if show_mog and pipe.mog is not None:
                     dbg = pipe.mog.debug_view((res.annotated.shape[1], res.annotated.shape[0] // 3))
-                    mog_slot.image(cv2.cvtColor(dbg, cv2.COLOR_BGR2RGB), use_container_width=True)
+                    mog_slot.image(cv2.cvtColor(dbg, cv2.COLOR_BGR2RGB), width="stretch")
                 s = res.stats
                 k_fps.metric("FPS", f"{s['fps']:.1f}")
                 k_persons.metric("Personnes", s["persons"])
