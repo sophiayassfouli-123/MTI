@@ -11,3 +11,6 @@ runs/
 !models/.gitkeep
 data/PETS2006/
 data/ABODA/
+
+# téléchargements partiels de poids YOLO
+*.part
