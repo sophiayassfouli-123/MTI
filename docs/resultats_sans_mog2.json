@@ -1,0 +1,38 @@
+{
+  "source": "data/videos_test/demo_synthetique.mp4",
+  "frames": 1500,
+  "fps": 28.103966310597666,
+  "tracker": "simple",
+  "mog2": false,
+  "distance": "homographie",
+  "events": {
+    "ABANDON": {
+      "VP": 1,
+      "FN": 0,
+      "FP": 0,
+      "precision": 1.0,
+      "rappel": 1.0,
+      "erreur_temporelle_moy_s": 0.03999999999999915,
+      "erreurs_s": [
+        -0.04
+      ]
+    },
+    "THEFT": {
+      "VP": 1,
+      "FN": 0,
+      "FP": 0,
+      "precision": 1.0,
+      "rappel": 1.0,
+      "erreur_temporelle_moy_s": 0.0799999999999983,
+      "erreurs_s": [
+        0.08
+      ]
+    }
+  },
+  "tracking": {
+    "MOTA": 0.9898537356700488,
+    "FN": 33,
+    "FP": 42,
+    "IDSW": 2
+  }
+}

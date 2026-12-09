@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+output/**/*.mp4
+output/**/*.jpg
+output/**/*.jsonl
+output/**/*.csv
+output/eval/
+datasets/
+runs/
+*.pt
+!models/.gitkeep
+data/PETS2006/
+data/ABODA/

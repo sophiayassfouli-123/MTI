@@ -1,0 +1,91 @@
+# =====================================================================
+#  Détection des bagages abandonnés — configuration centrale
+#  Tous les seuils sont paramétrables selon la scène (cf. cahier des charges §4)
+# =====================================================================
+
+video:
+  source: data/videos_test/demo_synthetique.mp4   # fichier, dossier, ou index webcam (0)
+  process_width: 960          # largeur de travail (le flux est redimensionné)
+  fps_fallback: 25            # si la vidéo ne fournit pas de FPS
+  frame_stride: 1             # 2 = traiter une image sur deux (accélère)
+
+preprocessing:
+  clahe: true
+  clahe_clip_limit: 2.0
+  clahe_tile_grid: 8
+  denoise: gaussian           # none | gaussian | bilateral
+  denoise_kernel: 3
+
+detector:
+  backend: yolo               # yolo | mock (mock = vérité terrain JSON, pour tests sans GPU)
+  weights: models/yolov8_luggage.pt   # repli automatique sur yolov8s.pt si absent
+  fallback_weights: yolov8s.pt
+  conf_person: 0.35
+  conf_luggage: 0.25          # plus bas : les petits sacs ont des scores faibles
+  iou: 0.5
+  imgsz: 960                  # résolution plus élevée = meilleurs petits objets
+  device: ""                  # "" = auto, "cpu", "0" (GPU)
+  # noms de classes du modèle → catégorie interne
+  person_classes: [person]
+  luggage_classes: [backpack, handbag, suitcase, luggage, bag]
+
+mog2:
+  enabled: true
+  scale: 0.5                  # MOG2 tourne sur une image réduite (vitesse)
+  # Temps d'ABSORPTION d'un objet immobile dans chaque modèle.
+  # Avec backgroundRatio = 0.9, un objet entre dans le fond après N images
+  # où (1-α)^N < 0.9  ⇒  α = -ln(0.9) / (absorb_s · fps)
+  long_absorb_s: 600          # modèle LENT : retient le décor permanent (10 min)
+  short_absorb_s: 1.5         # modèle RAPIDE : absorbe un objet arrêté en ~1,5 s
+  var_threshold: 25
+  static_confirm_s: 3.0       # durée d'évidence avant de déclarer un pixel « statique »
+  evidence_decay: 2           # vitesse de décroissance de l'évidence
+  morph_open: 3
+  morph_close: 9
+  min_blob_area: 120          # en pixels (à l'échelle réduite)
+  max_blob_area_ratio: 0.15   # rejette les blobs > 15 % de l'image (changement d'éclairage)
+
+fusion:
+  min_overlap: 0.25           # part de la boîte YOLO couverte par le masque statique
+  accept_unknown_static: false  # true = alerter aussi sur des objets statiques non classés
+  static_motion_px: 6         # déplacement max (px) pour considérer un bagage immobile
+  static_confirm_s: 2.0       # immobilité requise avant « Déposé »
+  memory_s: 8.0               # un bagage statique occulté reste en mémoire (foule)
+
+tracker:
+  backend: deepsort           # deepsort | simple (repli IoU + hongrois, sans dépendance)
+  max_age: 60                 # images sans détection avant suppression d'une piste
+  n_init: 3
+  max_cosine_distance: 0.3
+  embedder: mobilenet
+
+geometry:
+  # Option 1 (précise) : homographie image → sol (mètres), via tools/calibrate.py
+  homography: null            # matrice 3x3 ou null
+  # Option 2 (automatique) : échelle apprise à partir de la taille apparente des personnes
+  person_height_m: 1.70
+  default_px_per_m: 60        # utilisé avant d'avoir assez d'observations
+
+association:
+  owner_search_radius_m: 1.5  # rayon de recherche du propriétaire au moment du dépôt
+  owner_window_s: 3.0         # fenêtre temporelle analysée avant le dépôt
+  carried_overlap: 0.3        # bagage « porté » si chevauche une personne qui bouge
+
+alert:                        # Grille décisionnelle (PETS 2006)
+  near_m: 2.0                 # ≤ 2 m : bagage surveillé
+  far_m: 3.0                  # > 3 m : compte à rebours
+  abandon_s: 30.0             # > 30 s au-delà de far_m : ALERTE ABANDON
+  owner_lost_grace_s: 1.5     # propriétaire hors champ → considéré éloigné après ce délai
+  recovered_hold_s: 3.0       # durée d'affichage de l'état « Récupéré »
+  theft_alert: true           # alerte si un tiers emporte le bagage
+
+multimedia:
+  display: true
+  privacy_blur: false         # floutage des passants non impliqués (loi 09-08 / CNDP)
+  privacy_mode: head          # head | body
+  save_annotated_video: false
+  clip_pre_s: 10              # secondes enregistrées AVANT l'alerte
+  clip_post_s: 5              # secondes enregistrées APRÈS l'alerte
+  sound: true
+  show_minimap: true
+  output_dir: output
